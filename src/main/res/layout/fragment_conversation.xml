@@ -68,179 +68,199 @@
                 app:textColor="?colorOnTertiaryContainer"
                 tools:ignore="RtlCompat" />
 
-            <RelativeLayout
-                android:id="@+id/message_input_box"
+            <LinearLayout
+                android:id="@+id/input_panel"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_alignWithParentIfMissing="true"
-                android:layout_above="@+id/attachment_choices"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="6dp">
+                android:layout_alignParentBottom="true"
+                android:orientation="vertical">
 
-                <RelativeLayout
-                    android:id="@+id/voice_record_overlay"
+                <LinearLayout
+                    android:id="@+id/message_input_box"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:layout_toStartOf="@+id/textSendButton"
-                    android:background="@drawable/background_message_bubble"
-                    android:backgroundTint="?colorTertiaryContainer"
-                    android:visibility="gone">
+                    android:layout_height="wrap_content"
+                    android:background="@color/chat_input_bar_bg"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="6dp"
+                    android:paddingVertical="6dp">
 
-                    <View
-                        android:id="@+id/voice_record_pulse"
+                    <ImageButton
+                        android:id="@+id/voiceToggleButton"
                         android:layout_width="40dp"
                         android:layout_height="40dp"
-                        android:layout_alignParentEnd="true"
-                        android:layout_centerVertical="true"
-                        android:layout_marginEnd="12dp"
-                        android:background="@drawable/shape_voice_pulse_circle"
-                        android:alpha="0.0" />
+                        android:background="@drawable/background_chat_circle_button"
+                        android:contentDescription="@string/switch_to_voice_input"
+                        android:padding="8dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_voice_wave_24dp"
+                        app:tint="@color/chat_input_icon_tint" />
 
-                    <TextView
-                        android:id="@+id/voice_record_timer"
-                        android:layout_width="wrap_content"
+                    <FrameLayout
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_centerVertical="true"
-                        android:layout_marginStart="16dp"
-                        android:textAppearance="?textAppearanceBodyMedium"
-                        android:textColor="?colorOnTertiaryContainer"
-                        tools:text="0:03" />
+                        android:layout_marginHorizontal="4dp"
+                        android:layout_weight="1">
 
-                    <TextView
-                        android:id="@+id/voice_record_hint"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_centerHorizontal="true"
-                        android:layout_centerVertical="true"
-                        android:gravity="center"
-                        android:textAppearance="?textAppearanceBodyMedium"
-                        android:textColor="?colorOnTertiaryContainer"
-                        android:text="@string/voice_record_slide_to_cancel" />
-
-                    <ImageView
-                        android:id="@+id/voice_record_mic_icon"
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
-                        android:layout_alignParentEnd="true"
-                        android:layout_centerVertical="true"
-                        android:layout_marginEnd="16dp"
-                        android:src="@drawable/ic_mic_24dp"
-                        app:tint="?colorOnTertiaryContainer" />
-
-                </RelativeLayout>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/holdToTalkButton"
-                    style="?attr/materialButtonOutlinedStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_alignParentStart="true"
-                    android:layout_centerVertical="true"
-                    android:layout_toStartOf="@+id/textSendButton"
-                    android:text="@string/hold_to_talk"
-                    android:textAllCaps="false"
-                    android:visibility="gone" />
-
-                <RelativeLayout
-                    android:id="@+id/input_layout"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_alignParentStart="true"
-                    android:layout_centerVertical="true"
-                    android:layout_toStartOf="@+id/textSendButton"
-                    android:background="@drawable/background_message_bubble"
-                    android:backgroundTint="?colorTertiaryContainer"
-                    android:orientation="vertical"
-                    android:paddingHorizontal="4dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_alignParentStart="true"
-                        android:layout_centerVertical="true"
-                        android:layout_marginHorizontal="12dp"
-                        android:layout_marginVertical="8sp"
-                        android:layout_toStartOf="@+id/attach_button"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:id="@+id/text_input_hint"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="8sp"
-                            android:maxLines="1"
-                            android:textAppearance="?textAppearanceBodySmall"
-                            android:textColor="?colorOnTertiaryContainer"
-                            android:visibility="visible"
-                            tools:text="@string/private_message_to" />
-
-                        <androidx.recyclerview.widget.RecyclerView
-                            android:id="@+id/media_preview"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:requiresFadingEdge="horizontal"
-                            android:visibility="gone"
-                            app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                            tools:listitem="@layout/item_media_preview">
-
-                        </androidx.recyclerview.widget.RecyclerView>
-
-                        <eu.siacs.conversations.ui.widget.EditMessage
-
-                            android:id="@+id/text_input"
+                        <RelativeLayout
+                            android:id="@+id/input_layout"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:background="@android:color/transparent"
-                            android:ems="10"
-                            android:imeOptions="flagNoExtractUi|actionSend"
-                            android:inputType="textShortMessage|textMultiLine|textCapSentences"
-                            android:maxLines="8"
-                            android:minHeight="32dp"
-                            android:minLines="1"
-                            android:textColor="?colorOnTertiaryContainer"
-                            android:textColorHint="@color/hint_on_tertiary_container"
-                            android:textCursorDrawable="@drawable/cursor_on_tertiary_container">
+                            android:background="@drawable/background_chat_input"
+                            android:minHeight="44dp"
+                            android:paddingHorizontal="2dp">
 
-                            <requestFocus />
-                        </eu.siacs.conversations.ui.widget.EditMessage>
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_alignParentStart="true"
+                                android:layout_centerVertical="true"
+                                android:layout_marginHorizontal="10dp"
+                                android:layout_marginVertical="6sp"
+                                android:orientation="vertical">
 
-                    </LinearLayout>
+                                <TextView
+                                    android:id="@+id/text_input_hint"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginBottom="8sp"
+                                    android:maxLines="1"
+                                    android:textAppearance="?textAppearanceBodySmall"
+                                    android:textColor="@color/chat_input_hint"
+                                    android:visibility="visible"
+                                    tools:text="@string/private_message_to" />
+
+                                <androidx.recyclerview.widget.RecyclerView
+                                    android:id="@+id/media_preview"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal"
+                                    android:requiresFadingEdge="horizontal"
+                                    android:visibility="gone"
+                                    app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+                                    tools:listitem="@layout/item_media_preview">
+
+                                </androidx.recyclerview.widget.RecyclerView>
+
+                                <eu.siacs.conversations.ui.widget.EditMessage
+                                    android:id="@+id/text_input"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:background="@android:color/transparent"
+                                    android:ems="10"
+                                    android:imeOptions="flagNoExtractUi|actionSend"
+                                    android:inputType="textShortMessage|textMultiLine|textCapSentences"
+                                    android:maxLines="8"
+                                    android:minHeight="32dp"
+                                    android:minLines="1"
+                                    android:textColor="@color/chat_input_text"
+                                    android:textColorHint="@color/chat_input_hint"
+                                    android:textCursorDrawable="@drawable/cursor_on_surface">
+
+                                    <requestFocus />
+                                </eu.siacs.conversations.ui.widget.EditMessage>
+
+                            </LinearLayout>
+                        </RelativeLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/holdToTalkButton"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minHeight="44dp"
+                            android:text="@string/hold_to_talk"
+                            android:textAllCaps="false"
+                            android:textColor="@color/chat_input_text"
+                            android:textSize="15sp"
+                            android:visibility="gone"
+                            app:backgroundTint="@color/chat_input_field_bg"
+                            app:cornerRadius="8dp"
+                            app:rippleColor="#22000000"
+                            app:strokeWidth="0dp"
+                            tools:visibility="visible" />
+                    </FrameLayout>
+
+                    <ImageButton
+                        android:id="@+id/emojiButton"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:background="@drawable/background_chat_circle_button"
+                        android:contentDescription="@string/insert_emoji"
+                        android:padding="8dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_emoji_smile_24dp"
+                        app:tint="@color/chat_input_icon_tint" />
+
+                    <ImageButton
+                        android:id="@+id/attach_button"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="2dp"
+                        android:background="@drawable/background_chat_circle_button"
+                        android:contentDescription="@string/add_attachment"
+                        android:padding="8dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_add_24dp"
+                        app:tint="@color/chat_input_icon_tint" />
 
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/attach_button"
-                        style="?attr/materialIconButtonStyle"
+                        android:id="@+id/textSendButton"
+                        style="?attr/materialIconButtonFilledTonalStyle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_alignParentEnd="true"
-                        android:layout_centerVertical="true"
-                        android:contentDescription="@string/add_attachment"
-                        app:icon="@drawable/ic_attach_file_24dp"
-                        app:iconSize="24dp"
-                        app:iconTint="?colorOnTertiaryContainer" />
+                        android:layout_marginStart="2dp"
+                        android:backgroundTint="?colorSurfaceContainerHigh"
+                        android:contentDescription="@string/send_message"
+                        android:visibility="gone"
+                        app:icon="@drawable/ic_send_24dp"
+                        app:iconSize="24dp" />
+                </LinearLayout>
 
+                <FrameLayout
+                    android:id="@+id/emoji_picker_container"
+                    android:layout_width="match_parent"
+                    android:layout_height="248dp"
+                    android:background="@color/chat_input_bar_bg"
+                    android:visibility="gone">
 
-                </RelativeLayout>
+                    <androidx.emoji2.emojipicker.EmojiPickerView
+                        android:id="@+id/emojiPicker"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:paddingHorizontal="4dp" />
+                </FrameLayout>
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/textSendButton"
-                    style="?attr/materialIconButtonFilledTonalStyle"
-                    android:layout_width="wrap_content"
+                <androidx.constraintlayout.widget.ConstraintLayout
+                    android:id="@+id/attachment_choices"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_alignParentEnd="true"
-                    android:layout_centerVertical="true"
-                    android:layout_marginStart="8dp"
-                    android:backgroundTint="?colorSurfaceContainerHigh"
-                    android:contentDescription="@string/send_message"
-                    app:icon="@drawable/ic_send_24dp"
-                    app:iconSize="32dp" />
-            </RelativeLayout>
+                    android:background="@color/chat_input_bar_bg"
+                    android:padding="16dp"
+                    android:visibility="gone">
+
+                    <androidx.constraintlayout.helper.widget.Flow
+                        android:id="@+id/attachment_choices_flow"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        app:flow_horizontalStyle="spread"
+                        app:flow_maxElementsWrap="@integer/attachment_choices_max_element_wrap"
+                        app:flow_verticalGap="16dp"
+                        app:flow_wrapMode="aligned"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" />
+
+                </androidx.constraintlayout.widget.ConstraintLayout>
+            </LinearLayout>
 
             <RelativeLayout
                 android:id="@+id/snackbar"
                 android:layout_width="fill_parent"
                 android:layout_height="wrap_content"
-                android:layout_above="@+id/message_input_box"
+                android:layout_above="@+id/input_panel"
                 android:layout_marginLeft="8dp"
                 android:layout_marginRight="8dp"
                 android:layout_marginBottom="4dp"
@@ -275,27 +295,68 @@
                     tools:text="@string/leave" />
             </RelativeLayout>
 
-            <androidx.constraintlayout.widget.ConstraintLayout
-                android:id="@+id/attachment_choices"
-                android:layout_width="match_parent"
+            <LinearLayout
+                android:id="@+id/voice_record_overlay"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_alignParentBottom="true"
-                android:padding="16dp"
-                android:visibility="gone">
+                android:layout_above="@+id/input_panel"
+                android:layout_centerHorizontal="true"
+                android:layout_marginBottom="10dp"
+                android:background="@drawable/background_voice_record_overlay"
+                android:elevation="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="10dp"
+                android:visibility="gone"
+                tools:visibility="visible">
 
-                <androidx.constraintlayout.helper.widget.Flow
-                    android:id="@+id/attachment_choices_flow"
-                    android:layout_width="0dp"
+                <FrameLayout
+                    android:layout_width="40dp"
+                    android:layout_height="40dp">
+
+                    <View
+                        android:id="@+id/voice_record_pulse"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:layout_gravity="center"
+                        android:alpha="0.0"
+                        android:background="@drawable/shape_voice_pulse_circle" />
+
+                    <ImageView
+                        android:id="@+id/voice_record_mic_icon"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_mic_24dp"
+                        app:tint="@color/chat_input_icon_tint" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    app:flow_horizontalStyle="spread"
-                    app:flow_maxElementsWrap="@integer/attachment_choices_max_element_wrap"
-                    app:flow_verticalGap="16dp"
-                    app:flow_wrapMode="aligned"
-                    app:layout_constraintEnd_toEndOf="parent"
-                    app:layout_constraintStart_toStartOf="parent"
-                    app:layout_constraintTop_toTopOf="parent" />
+                    android:layout_marginStart="10dp"
+                    android:orientation="vertical">
 
-            </androidx.constraintlayout.widget.ConstraintLayout>
+                    <TextView
+                        android:id="@+id/voice_record_timer"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="?textAppearanceTitleMedium"
+                        android:textColor="@color/chat_input_text"
+                        android:textStyle="bold"
+                        tools:text="0:03" />
+
+                    <TextView
+                        android:id="@+id/voice_record_hint"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="?textAppearanceBodySmall"
+                        android:textColor="@color/chat_input_hint"
+                        android:text="@string/voice_record_slide_to_cancel" />
+                </LinearLayout>
+            </LinearLayout>
 
         </RelativeLayout>
     </LinearLayout>

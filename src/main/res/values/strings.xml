@@ -1213,4 +1213,8 @@
     <string name="expanded">Expanded</string>
     <string name="could_not_process_oauth_redirect">Could not process OAuth redirect</string>
     <string name="could_not_redirect_to_identity_provider">Could not redirect to identity provider</string>
+    <string name="voice_record_too_short">Too short</string>
+    <string name="switch_to_voice_input">Switch to voice input</string>
+    <string name="switch_to_keyboard">Switch to keyboard</string>
+    <string name="insert_emoji">Emoji</string>
 </resources>

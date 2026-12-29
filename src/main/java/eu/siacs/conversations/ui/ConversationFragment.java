@@ -33,6 +33,7 @@ import android.util.Log;
 import android.view.ContextMenu;
 import android.view.ContextMenu.ContextMenuInfo;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuInflater;
@@ -137,6 +138,7 @@ import eu.siacs.conversations.utils.CharSequences;
 import eu.siacs.conversations.utils.Compatibility;
 import eu.siacs.conversations.utils.GeoHelper;
 import eu.siacs.conversations.utils.MessageUtils;
+import eu.siacs.conversations.utils.MimeUtils;
 import eu.siacs.conversations.utils.NickValidityChecker;
 import eu.siacs.conversations.utils.PermissionUtils;
 import eu.siacs.conversations.utils.QuickLoader;
@@ -180,6 +182,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -246,6 +249,7 @@ public class ConversationFragment extends XmppFragment
     public static final int ATTACHMENT_CHOICE_INVALID = 0x0306;
     public static final int ATTACHMENT_CHOICE_RECORD_VIDEO = 0x0307;
     public static final int ATTACHMENT_CHOICE_CONTACT = 0x0308;
+    private static final int REQUEST_RECORD_VOICE_PERMISSION = 0x0215;
 
     public static final String STATE_CONVERSATION_UUID =
             ConversationFragment.class.getName() + ".uuid";
@@ -257,6 +261,7 @@ public class ConversationFragment extends XmppFragment
             ConversationFragment.class.getName() + ".take_photo_uri";
     private static final String STATE_LAST_MESSAGE_UUID = "state_last_message_uuid";
     private static final String STATE_ATTACHMENT_CHOICE_SHOWING = "state_attachment_choice_showing";
+    private static final String STATE_HOLD_TO_TALK_MODE = "state_hold_to_talk_mode";
 
     private final List<Message> messageList = new ArrayList<>();
     private final PendingItem<ActivityResult> postponedActivityResult = new PendingItem<>();
@@ -618,33 +623,31 @@ public class ConversationFragment extends XmppFragment
                 }
             };
     private eu.siacs.conversations.ui.util.VoiceRecorderHelper voiceRecorderHelper;
+    private boolean voiceRecordActive = false;
     private boolean voiceRecordCancelled = false;
     private float voiceRecordDownRawY = 0f;
-    private static final float VOICE_RECORD_CANCEL_THRESHOLD_DP = 100f;
+    private boolean holdToTalkMode = false;
+    private static final float VOICE_RECORD_CANCEL_THRESHOLD_DP = 80f;
+    private static final long VOICE_RECORD_MIN_DURATION_MS = 800L;
     private final Handler voiceRecordTickHandler = new Handler();
-    private final Runnable voiceRecordTicker = new Runnable() {
-        @Override
-        public void run() {
-            updateVoiceRecordTimer();
-            voiceRecordTickHandler.postDelayed(this, 200);
-        }
-    };
-    private final View.OnTouchListener mSendButtonTouchListener =
-            (v, event) -> {
-                final Object tag = v.getTag();
-                final boolean isVoiceAction =
-                        tag instanceof SendButtonAction action
-                                && action == SendButtonAction.RECORD_VOICE;
-                if (!isVoiceAction) {
-                    return false; // fall through to the regular OnClickListener
+    private final Runnable voiceRecordTicker =
+            new Runnable() {
+                @Override
+                public void run() {
+                    updateVoiceRecordTimer();
+                    voiceRecordTickHandler.postDelayed(this, 200);
                 }
+            };
+    private final View.OnTouchListener mHoldToTalkTouchListener =
+            (v, event) -> {
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        return onVoiceRecordTouchDown();
+                        return onVoiceRecordTouchDown(event.getRawY());
                     case MotionEvent.ACTION_MOVE:
                         onVoiceRecordTouchMove(event.getRawY());
-                        return true;
+                        return voiceRecordActive;
                     case MotionEvent.ACTION_UP:
+                        onVoiceRecordTouchMove(event.getRawY());
                         onVoiceRecordTouchUp();
                         return true;
                     case MotionEvent.ACTION_CANCEL:
@@ -655,34 +658,163 @@ public class ConversationFragment extends XmppFragment
                 }
             };
 
-    private boolean onVoiceRecordTouchDown() {
-        if (!hasPermissions(
-                ATTACHMENT_CHOICE_RECORD_VOICE,
-                Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                Manifest.permission.RECORD_AUDIO)) {
+    private boolean isEmojiPickerVisible() {
+        return binding != null && binding.emojiPickerContainer.getVisibility() == View.VISIBLE;
+    }
+
+    private void setEmojiPickerVisible(final boolean visible) {
+        if (binding == null || isEmojiPickerVisible() == visible) {
+            return;
+        }
+        if (visible) {
+            if (holdToTalkMode) {
+                setHoldToTalkModeInternal(false);
+            }
+            setAttachmentChoicesVisibility(false);
+        }
+        binding.emojiPickerContainer.setVisibility(visible ? View.VISIBLE : View.GONE);
+        binding.emojiButton.setContentDescription(
+                getString(visible ? R.string.switch_to_keyboard : R.string.insert_emoji));
+        if (visible) {
+            binding.textInput.requestFocus();
+            hideSoftKeyboard(binding.textInput);
+        }
+    }
+
+    private void toggleEmojiPicker() {
+        if (mediaPreviewAdapter.hasAttachments()) {
+            return;
+        }
+        final boolean show = !isEmojiPickerVisible();
+        setAttachmentChoicesVisibility(false);
+        setEmojiPickerVisible(show);
+        if (show) {
+            binding.textInput.requestFocus();
+        } else if (!holdToTalkMode) {
+            showSoftKeyboardForInput();
+        }
+    }
+
+    private void insertEmoji(final String emoji) {
+        if (binding == null || emoji == null || emoji.isEmpty()) {
+            return;
+        }
+        final Editable editable = binding.textInput.getText();
+        int start = binding.textInput.getSelectionStart();
+        int end = binding.textInput.getSelectionEnd();
+        if (start < 0) {
+            start = editable.length();
+        }
+        if (end < start) {
+            end = start;
+        }
+        editable.replace(start, Math.min(end, editable.length()), emoji);
+        binding.textInput.setSelection(Math.min(editable.length(), start + emoji.length()));
+        if (conversation != null) {
+            updateSendButton();
+        }
+    }
+
+    private void updateVoiceToggleButton() {
+        if (binding == null) {
+            return;
+        }
+        binding.voiceToggleButton.setImageResource(
+                holdToTalkMode ? R.drawable.ic_keyboard_24dp : R.drawable.ic_voice_wave_24dp);
+        binding.voiceToggleButton.setContentDescription(
+                getString(
+                        holdToTalkMode
+                                ? R.string.switch_to_keyboard
+                                : R.string.switch_to_voice_input));
+    }
+
+    private void setHoldToTalkModeInternal(final boolean holdToTalk) {
+        if (this.holdToTalkMode == holdToTalk) {
+            return;
+        }
+        this.holdToTalkMode = holdToTalk;
+        if (holdToTalk) {
+            setEmojiPickerVisible(false);
+            setAttachmentChoicesVisibility(false);
+            hideSoftKeyboard(this.binding.textInput);
+            this.binding.textInput.clearFocus();
+        }
+        if (this.conversation != null) {
+            updateSendButton();
+        } else if (binding != null) {
+            binding.inputLayout.setVisibility(holdToTalk ? View.GONE : View.VISIBLE);
+            binding.holdToTalkButton.setVisibility(holdToTalk ? View.VISIBLE : View.GONE);
+            if (!holdToTalk) {
+                binding.textInput.setVisibility(View.VISIBLE);
+            }
+            updateVoiceToggleButton();
+        }
+    }
+
+    private void toggleHoldToTalkMode() {
+        final boolean switchToHold = !holdToTalkMode;
+        setHoldToTalkModeInternal(switchToHold);
+        if (switchToHold) {
+            if (binding != null) {
+                binding.textInput.clearFocus();
+            }
+        } else {
+            showSoftKeyboardForInput();
+        }
+    }
+
+    private void showSoftKeyboardForInput() {
+        if (binding == null) {
+            return;
+        }
+        binding.textInput.requestFocus();
+        binding.textInput.post(
+                () -> {
+                    if (binding == null || holdToTalkMode || getContext() == null) {
+                        return;
+                    }
+                    InputMethodManager imm =
+                            (InputMethodManager)
+                                    binding.textInput
+                                            .getContext()
+                                            .getSystemService(Context.INPUT_METHOD_SERVICE);
+                    if (imm != null) {
+                        imm.showSoftInput(binding.textInput, InputMethodManager.SHOW_IMPLICIT);
+                    }
+                });
+    }
+
+    private boolean onVoiceRecordTouchDown(final float rawY) {
+        if (conversation == null || binding == null || !binding.holdToTalkButton.isEnabled()) {
+            return false;
+        }
+        if (voiceRecordActive) {
+            return true;
+        }
+        if (!hasPermissions(REQUEST_RECORD_VOICE_PERMISSION, Manifest.permission.RECORD_AUDIO)) {
             return false;
         }
         if (voiceRecorderHelper == null) {
-            voiceRecorderHelper = new eu.siacs.conversations.ui.util.VoiceRecorderHelper(requireContext());
+            voiceRecorderHelper =
+                    new eu.siacs.conversations.ui.util.VoiceRecorderHelper(requireContext());
         }
         if (!voiceRecorderHelper.start()) {
             Toast.makeText(requireContext(), R.string.unable_to_start_recording, Toast.LENGTH_SHORT)
                     .show();
             return false;
         }
+        voiceRecordActive = true;
         voiceRecordCancelled = false;
-        voiceRecordDownRawY = 0f; // set on first ACTION_MOVE
+        voiceRecordDownRawY = rawY;
+        binding.holdToTalkButton.setPressed(true);
         showVoiceRecordOverlay(true);
+        voiceRecordTickHandler.removeCallbacks(voiceRecordTicker);
         voiceRecordTickHandler.post(voiceRecordTicker);
         return true;
     }
 
     private void onVoiceRecordTouchMove(final float rawY) {
-        if (voiceRecorderHelper == null || !voiceRecorderHelper.isRecording()) {
-            return;
-        }
-        if (voiceRecordDownRawY == 0f) {
-            voiceRecordDownRawY = rawY;
+        if (!voiceRecordActive || voiceRecorderHelper == null) {
             return;
         }
         final float deltaDp =
@@ -691,35 +823,89 @@ public class ConversationFragment extends XmppFragment
         if (shouldCancel != voiceRecordCancelled) {
             voiceRecordCancelled = shouldCancel;
             updateVoiceRecordCancelHint();
+            binding.holdToTalkButton.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         }
     }
 
     private void onVoiceRecordTouchUp() {
-        finishVoiceRecordTouch(!voiceRecordCancelled);
+        finishVoiceRecordTouch(true);
     }
 
     private void onVoiceRecordTouchCancel() {
         finishVoiceRecordTouch(false);
     }
 
-    private void finishVoiceRecordTouch(final boolean send) {
-        voiceRecordTickHandler.removeCallbacks(voiceRecordTicker);
-        stopVoicePulseAnimation();
-        showVoiceRecordOverlay(false);
-        if (voiceRecorderHelper == null) {
+    private void finishVoiceRecordTouch(final boolean released) {
+        if (!voiceRecordActive) {
             return;
         }
-        final long elapsed = voiceRecorderHelper.elapsedMillis();
-        final boolean tooShort = elapsed < 800; // avoid accidental taps
-        final File recorded = voiceRecorderHelper.stop(send && !tooShort);
-        if (recorded != null) {
-            final var attachments =
-                    java.util.Collections.singletonList(
-                            Attachment.of(
-                                    java.util.UUID.randomUUID(), recorded, "audio/*"));
-            mediaPreviewAdapter.addMediaPreviews(attachments);
-            toggleInputMethod();
+        voiceRecordActive = false;
+        voiceRecordTickHandler.removeCallbacks(voiceRecordTicker);
+        stopVoicePulseAnimation();
+        if (binding != null) {
+            showVoiceRecordOverlay(false);
+            resetHoldToTalkButtonAppearance();
+            binding.holdToTalkButton.setPressed(false);
         }
+        final boolean cancelled = !released || voiceRecordCancelled;
+        final long elapsed = voiceRecorderHelper == null ? 0 : voiceRecorderHelper.elapsedMillis();
+        final boolean tooShort = elapsed < VOICE_RECORD_MIN_DURATION_MS;
+        final boolean keep = !cancelled && !tooShort;
+        final File recorded = voiceRecorderHelper == null ? null : voiceRecorderHelper.stop(keep);
+        if (cancelled) {
+            return;
+        }
+        if (binding == null) {
+            if (recorded != null) {
+                recorded.delete();
+            }
+            return;
+        }
+        if (tooShort) {
+            Toast.makeText(requireContext(), R.string.voice_record_too_short, Toast.LENGTH_SHORT)
+                    .show();
+            return;
+        }
+        if (recorded == null || !recorded.exists()) {
+            Toast.makeText(requireContext(), R.string.unable_to_save_recording, Toast.LENGTH_SHORT)
+                    .show();
+            return;
+        }
+        sendVoiceRecording(recorded);
+    }
+
+    private void abortActiveVoiceRecording() {
+        if (!voiceRecordActive) {
+            return;
+        }
+        voiceRecordActive = false;
+        voiceRecordCancelled = true;
+        voiceRecordTickHandler.removeCallbacks(voiceRecordTicker);
+        stopVoicePulseAnimation();
+        if (binding != null) {
+            showVoiceRecordOverlay(false);
+            resetHoldToTalkButtonAppearance();
+            binding.holdToTalkButton.setPressed(false);
+        }
+        if (voiceRecorderHelper != null) {
+            voiceRecorderHelper.stop(false);
+        }
+    }
+
+    private void sendVoiceRecording(final File recorded) {
+        if (conversation == null) {
+            if (recorded.delete()) {
+                Log.d(Config.LOGTAG, "deleted voice recording because conversation was gone");
+            }
+            return;
+        }
+        final Uri uri = Uri.fromFile(recorded);
+        final String mime = MimeUtils.guessMimeTypeFromUri(requireContext(), uri);
+        final Attachment attachment =
+                Attachment.of(UUID.randomUUID(), recorded, mime != null ? mime : "audio/*");
+        final List<Attachment> attachments = new ArrayList<>();
+        attachments.add(attachment);
+        commitAttachments(attachments);
     }
 
     private void showVoiceRecordOverlay(final boolean show) {
@@ -729,6 +915,9 @@ public class ConversationFragment extends XmppFragment
         binding.voiceRecordOverlay.setVisibility(show ? View.VISIBLE : View.GONE);
         if (show) {
             binding.voiceRecordHint.setText(R.string.voice_record_slide_to_cancel);
+            binding.voiceRecordHint.setTextColor(
+                    ContextCompat.getColor(requireContext(), R.color.chat_input_hint));
+            binding.voiceRecordMicIcon.clearColorFilter();
             startVoicePulseAnimation();
             binding.voiceRecordTimer.setText("0:00");
         }
@@ -742,15 +931,33 @@ public class ConversationFragment extends XmppFragment
                 voiceRecordCancelled
                         ? R.string.voice_record_release_to_cancel
                         : R.string.voice_record_slide_to_cancel);
+        binding.voiceRecordHint.setTextColor(
+                ContextCompat.getColor(
+                        requireContext(),
+                        voiceRecordCancelled ? R.color.chat_input_cancel : R.color.chat_input_hint));
         if (voiceRecordCancelled) {
             binding.voiceRecordMicIcon.setColorFilter(
-                    requireContext()
-                            .getColor(
-                                    com.google.android.material.R.color
-                                            .design_default_color_error));
+                    ContextCompat.getColor(requireContext(), R.color.chat_input_cancel));
         } else {
             binding.voiceRecordMicIcon.clearColorFilter();
         }
+        binding.holdToTalkButton.setText(
+                voiceRecordCancelled
+                        ? R.string.voice_record_release_to_cancel
+                        : R.string.hold_to_talk);
+        binding.holdToTalkButton.setTextColor(
+                ContextCompat.getColor(
+                        requireContext(),
+                        voiceRecordCancelled ? R.color.chat_input_cancel : R.color.chat_input_text));
+    }
+
+    private void resetHoldToTalkButtonAppearance() {
+        if (binding == null) {
+            return;
+        }
+        binding.holdToTalkButton.setText(R.string.hold_to_talk);
+        binding.holdToTalkButton.setTextColor(
+                ContextCompat.getColor(requireContext(), R.color.chat_input_text));
     }
 
     private void updateVoiceRecordTimer() {
@@ -793,7 +1000,8 @@ public class ConversationFragment extends XmppFragment
         if (voicePulseAnimator != null) {
             voicePulseAnimator.cancel();
         }
-        final var animator = android.animation.ValueAnimator.ofFloat(voicePulseCurrentScale, targetScale);
+        final var animator =
+                android.animation.ValueAnimator.ofFloat(voicePulseCurrentScale, targetScale);
         animator.setDuration(150);
         animator.addUpdateListener(
                 anim -> {
@@ -819,6 +1027,7 @@ public class ConversationFragment extends XmppFragment
             binding.voiceRecordPulse.setScaleY(1f);
         }
     }
+
     private final OnClickListener mScrollButtonListener =
             new OnClickListener() {
 
@@ -1518,6 +1727,9 @@ public class ConversationFragment extends XmppFragment
 
     public void toggleInputMethod() {
         final var hasAttachments = mediaPreviewAdapter.hasAttachments();
+        if (hasAttachments) {
+            setEmojiPickerVisible(false);
+        }
         binding.textInput.setVisibility(hasAttachments ? View.GONE : View.VISIBLE);
         binding.mediaPreview.setVisibility(hasAttachments ? View.VISIBLE : View.GONE);
         updateSendButton();
@@ -1605,6 +1817,14 @@ public class ConversationFragment extends XmppFragment
         }
         setAttachmentChoicesVisibility(false);
         binding.attachButton.setOnClickListener(v -> toggleAttachmentChoicesVisibility());
+        binding.voiceToggleButton.setOnClickListener(v -> toggleHoldToTalkMode());
+        binding.emojiButton.setOnClickListener(v -> toggleEmojiPicker());
+        binding.emojiPicker.setOnEmojiPickedListener(
+                item -> {
+                    if (item != null) {
+                        insertEmoji(item.getEmoji());
+                    }
+                });
         binding.attachmentChoicesFlow.setReferencedIds(Ints.toArray(viewIdBuilder.build()));
         binding.getRoot().setOnClickListener(null); // TODO why the fuck did we do this?
         binding.toolbar.addMenuProvider(
@@ -1620,12 +1840,15 @@ public class ConversationFragment extends XmppFragment
         binding.textInput.setOnTouchListener((v, event) -> {
             if (event.getAction() == MotionEvent.ACTION_UP) {
                 setAttachmentChoicesVisibility(false);
+                if (isEmojiPickerVisible()) {
+                    setEmojiPickerVisible(false);
+                }
             }
             return false;
         });
 
         binding.textSendButton.setOnClickListener(this.mSendButtonListener);
-        binding.holdToTalkButton.setOnTouchListener(this.mSendButtonTouchListener);
+        binding.holdToTalkButton.setOnTouchListener(this.mHoldToTalkTouchListener);
 
         binding.scrollToBottomButton.setOnClickListener(this.mScrollButtonListener);
         binding.messagesView.setOnScrollListener(mOnScrollListener);
@@ -1650,6 +1873,7 @@ public class ConversationFragment extends XmppFragment
     private void setAttachmentChoicesVisibility(final boolean visible) {
         this.attachmentChoicesBackPressed.setEnabled(visible);
         if (visible) {
+            setEmojiPickerVisible(false);
             ViewCompat.setStateDescription(this.binding.attachButton, getString(R.string.expanded));
             ViewCompat.replaceAccessibilityAction(
                     this.binding.attachButton,
@@ -2293,6 +2517,8 @@ public class ConversationFragment extends XmppFragment
                 case REQUEST_START_VIDEO_CALL:
                     triggerRtpSession(RtpSessionActivity.ACTION_MAKE_VIDEO_CALL);
                     break;
+                case REQUEST_RECORD_VOICE_PERMISSION:
+                    break;
                 default:
                     attachFile(requestCode);
                     break;
@@ -2544,6 +2770,7 @@ public class ConversationFragment extends XmppFragment
 
     @Override
     public void onPause() {
+        abortActiveVoiceRecording();
         super.onPause();
         binding.textInput.setOnFocusChangeListener(null);
     }
@@ -2948,9 +3175,12 @@ public class ConversationFragment extends XmppFragment
         outState.putBoolean(
                 STATE_ATTACHMENT_CHOICE_SHOWING,
                 this.binding.attachmentChoices.getVisibility() == View.VISIBLE);
+        outState.putBoolean(STATE_HOLD_TO_TALK_MODE, this.holdToTalkMode);
     }
 
     private void processSavedInstanceState(@NonNull final Bundle savedInstanceState) {
+        this.holdToTalkMode = savedInstanceState.getBoolean(STATE_HOLD_TO_TALK_MODE, false);
+        updateVoiceToggleButton();
         final var uuid = savedInstanceState.getString(STATE_CONVERSATION_UUID);
         final ArrayList<Attachment> attachments =
                 savedInstanceState.getParcelableArrayList(STATE_MEDIA_PREVIEWS);
@@ -3148,31 +3378,16 @@ public class ConversationFragment extends XmppFragment
     }
 
     private void setTextInputColors() {
-        final var colorfulChatBubbles = this.inputSettings.colorfulChatBubbles();
-        final var bubbleColor =
-                colorfulChatBubbles
-                        ? MessageAdapter.BubbleColor.TERTIARY
-                        : MessageAdapter.BubbleColor.SURFACE_HIGH;
-        this.binding.textInput.setTextColor(
-                MessageAdapter.bubbleToOnSurfaceColor(this.binding.textInput, bubbleColor));
-        this.binding.textInputHint.setTextColor(
-                MessageAdapter.bubbleToOnSurfaceColor(this.binding.textInputHint, bubbleColor));
-        this.binding.attachButton.setIconTint(
-                MessageAdapter.bubbleToOnSurfaceColorStateList(
-                        this.binding.attachButton, bubbleColor));
-        MessageAdapter.setBackgroundTint(this.binding.inputLayout, bubbleColor);
-        if (bubbleColor == MessageAdapter.BubbleColor.TERTIARY) {
-            final var color =
-                    ContextCompat.getColorStateList(
-                            requireContext(), R.color.hint_on_tertiary_container);
-            this.binding.textInput.setHintTextColor(color);
-            setTextCursorDrawable(this.binding.textInput, R.drawable.cursor_on_tertiary_container);
-        } else {
-            final var color =
-                    ContextCompat.getColorStateList(requireContext(), R.color.hint_on_surface);
-            this.binding.textInput.setHintTextColor(color);
-            setTextCursorDrawable(this.binding.textInput, R.drawable.cursor_on_surface);
+        if (this.binding == null) {
+            return;
         }
+        this.binding.textInput.setTextColor(
+                ContextCompat.getColor(requireContext(), R.color.chat_input_text));
+        this.binding.textInput.setHintTextColor(
+                ContextCompat.getColorStateList(requireContext(), R.color.chat_input_hint));
+        this.binding.textInputHint.setTextColor(
+                ContextCompat.getColor(requireContext(), R.color.chat_input_hint));
+        setTextCursorDrawable(this.binding.textInput, R.drawable.cursor_on_surface);
     }
 
     private static void setTextCursorDrawable(
@@ -3564,6 +3779,7 @@ public class ConversationFragment extends XmppFragment
         this.binding.textSendButton.setEnabled(canWrite);
         this.binding.textInput.setCursorVisible(canWrite);
         this.binding.textInput.setEnabled(canWrite);
+        this.binding.holdToTalkButton.setEnabled(canWrite);
     }
 
     private void postEditUiModification() {
@@ -3574,31 +3790,21 @@ public class ConversationFragment extends XmppFragment
     }
 
     private void updateAttachmentButton() {
-        if (mediaPreviewAdapter.hasAttachments()) {
-            this.binding.attachButton.setVisibility(View.VISIBLE);
-        } else {
-            if (CharSequences.nullToEmpty(this.binding.textInput.getText()).isEmpty()) {
-                final var c = this.conversation;
-
-                final boolean visible;
-                if (c != null && c.getMode() == Conversation.MODE_MULTI) {
-                    visible =
-                            c.getAccount().httpUploadAvailable()
-                                    && conversation.getMucOptions().participating();
-                } else {
-                    visible = true;
-                }
-                this.binding.attachButton.setVisibility(visible ? View.VISIBLE : View.GONE);
-            } else {
-                this.binding.attachButton.setVisibility(View.GONE);
-                // this is a last resort. in most cases this should have already been removed by
-                // focus or onSoftKeyboard listeners
-                setAttachmentChoicesVisibility(false);
-            }
+        if (this.binding == null) {
+            return;
+        }
+        // The '+' button and the send button share the trailing slot of the input bar.
+        // Their visibility is coordinated in updateSendButton(); here we only make sure
+        // the attachment choices panel is hidden whenever the '+' button is not shown.
+        if (this.binding.attachButton.getVisibility() != View.VISIBLE) {
+            setAttachmentChoicesVisibility(false);
         }
     }
 
     public void updateSendButton() {
+        if (this.binding == null || this.conversation == null) {
+            return;
+        }
         final var hasAttachments = mediaPreviewAdapter.hasAttachments();
         final Conversation c = this.conversation;
         final var connection = c.getAccount().getXmppConnection();
@@ -3630,11 +3836,33 @@ public class ConversationFragment extends XmppFragment
         this.binding.textSendButton.setIconTint(
                 ColorStateList.valueOf(
                         SendButtonTool.getSendButtonColor(this.binding.textSendButton, status)));
-        final boolean showHoldToTalk = !hasAttachments && action == SendButtonAction.RECORD_VOICE;
-        if (this.binding.holdToTalkButton.getVisibility() == View.VISIBLE != showHoldToTalk) {
-            this.binding.holdToTalkButton.setVisibility(showHoldToTalk ? View.VISIBLE : View.GONE);
-            this.binding.textSendButton.setVisibility(showHoldToTalk ? View.INVISIBLE : View.VISIBLE);
+        updateInputBarVisibility(action);
+        if (this.binding.attachButton.getVisibility() != View.VISIBLE) {
+            setAttachmentChoicesVisibility(false);
         }
+    }
+
+    private void updateInputBarVisibility(final SendButtonAction action) {
+        if (this.binding == null) {
+            return;
+        }
+        final boolean hasAttachments = mediaPreviewAdapter.hasAttachments();
+        final boolean showHoldToTalk =
+                holdToTalkMode && !hasAttachments && action != SendButtonAction.CANCEL;
+        final String text = CharSequences.nullToEmpty(this.binding.textInput.getText());
+        final boolean showSend =
+                !showHoldToTalk
+                        && (hasAttachments
+                                || !text.isEmpty()
+                                || action == SendButtonAction.CANCEL);
+        this.binding.inputLayout.setVisibility(showHoldToTalk ? View.GONE : View.VISIBLE);
+        this.binding.holdToTalkButton.setVisibility(showHoldToTalk ? View.VISIBLE : View.GONE);
+        this.binding.textInput.setVisibility(hasAttachments ? View.GONE : View.VISIBLE);
+        this.binding.mediaPreview.setVisibility(hasAttachments ? View.VISIBLE : View.GONE);
+        this.binding.textSendButton.setVisibility(showSend ? View.VISIBLE : View.GONE);
+        this.binding.attachButton.setVisibility(showSend ? View.GONE : View.VISIBLE);
+        this.binding.emojiButton.setVisibility(hasAttachments ? View.GONE : View.VISIBLE);
+        updateVoiceToggleButton();
     }
 
     private void updateToolbar() {

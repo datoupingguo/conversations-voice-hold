@@ -1190,4 +1190,11 @@
     <string name="could_not_redirect_to_identity_provider">无法重定向到身份提供商</string>
     <string name="pref_google_push">使用 Google 推送作为备用方案</string>
     <string name="pref_google_push_summary">如果激进的省电终止了后台连接，此功能可唤醒应用。不会向 Google 发送任何消息数据。</string>
+    <string name="voice_record_slide_to_cancel">上滑取消</string>
+    <string name="voice_record_release_to_cancel">松开取消</string>
+    <string name="hold_to_talk">按住 说话</string>
+    <string name="voice_record_too_short">说话时间太短</string>
+    <string name="switch_to_voice_input">切换到语音输入</string>
+    <string name="switch_to_keyboard">切换到键盘输入</string>
+    <string name="insert_emoji">表情</string>
 </resources>

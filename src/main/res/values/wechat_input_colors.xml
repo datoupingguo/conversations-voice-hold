@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="chat_input_bar_bg">#FFF7F7F7</color>
+    <color name="chat_input_field_bg">#FFFFFFFF</color>
+    <color name="chat_input_icon_tint">#FF191919</color>
+    <color name="chat_input_text">#FF191919</color>
+    <color name="chat_input_hint">#FF9E9E9E</color>
+    <color name="chat_input_cancel">#FFE5484D</color>
+    <color name="chat_voice_pulse">#1F000000</color>
+</resources>

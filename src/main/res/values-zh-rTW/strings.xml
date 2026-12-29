@@ -1073,4 +1073,11 @@
     <string name="pref_chat_bubbles">聊天氣泡</string>
     <string name="pref_chat_bubbles_summary">背景顏色、字體大小、大頭貼</string>
     <string name="pref_title_bubbles">聊天氣泡</string>
+    <string name="voice_record_slide_to_cancel">上滑取消</string>
+    <string name="voice_record_release_to_cancel">鬆開取消</string>
+    <string name="hold_to_talk">按住 說話</string>
+    <string name="voice_record_too_short">說話時間太短</string>
+    <string name="switch_to_voice_input">切換到語音輸入</string>
+    <string name="switch_to_keyboard">切換到鍵盤輸入</string>
+    <string name="insert_emoji">表情</string>
 </resources>
